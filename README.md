@@ -1,0 +1,74 @@
+# Batch TTS Audio
+
+Batch TTS Audio generates local MP3 files for selected Anki notes and writes
+Anki `[sound:…]` tags into fields you choose. Each note type gets its own
+profile, so Japanese and English card layouts can share one add-on without
+hard-coded field names.
+
+## Engines
+
+| Engine | Intended use | Requirement |
+| --- | --- | --- |
+| AivisSpeech | Japanese | A running VOICEVOX-compatible AivisSpeech server |
+| Irodori-TTS | Japanese, including reference voices | A running [Irodori-TTS-Server](https://github.com/Aratako/Irodori-TTS-Server) |
+| Piper | Local/offline voices, especially English | A Piper executable and an ONNX voice model |
+
+`ffmpeg` must be available on `PATH`; the add-on uses it to create compact,
+Anki-compatible MP3 files.
+
+## Usage
+
+1. Open **Tools → Batch TTS Audio Settings…**.
+2. Configure and check the engines you want to use.
+3. Add a profile, select its Anki note type, and choose source/audio fields.
+4. In Anki's Browser, select notes.
+5. Choose **Generate TTS Audio** from the context menu or press
+   <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>.
+
+Generation runs as an Anki background collection operation. Network and model
+work no longer blocks the browser UI, and all note changes are grouped into one
+undoable operation.
+
+## Profiles
+
+A profile contains:
+
+- one note type and primary engine;
+- an optional word/expression field pair;
+- an optional sentence field pair (including `span.group` sentence splitting);
+- one optional additional field pair, which may use another engine.
+
+Field pickers are populated from the selected note type. Two enabled profiles
+cannot target the same note type, avoiding ambiguous configuration.
+
+## Caching and performance
+
+Audio filenames include a readable text slug and a hash of every setting that
+can affect the waveform. This prevents collisions between speakers, speeds,
+models, and Irodori voices. Identical requests are synthesized once per batch
+and reused across all matching notes.
+
+Existing populated audio fields are skipped by default. Disable that option in
+the Engines tab when you intentionally want to replace their audio.
+
+## Upgrading from the original version
+
+Legacy `voicevox`, `speaker_id`, `speed_scale`, and field keys are migrated in
+memory to the version 2 schema. Saving the new dialog writes the migrated
+configuration through Anki's add-on configuration manager.
+
+## Development
+
+The pure configuration, text, cache, and batch-planning modules can be tested
+without launching Anki:
+
+```bash
+python -m pip install pytest ruff
+ruff check .
+ruff format --check .
+python -m compileall -q .
+pytest
+```
+
+Anki/Qt integration lives in `addon.py` and `ui.py`; the remaining modules are
+kept independent enough for normal unit testing.

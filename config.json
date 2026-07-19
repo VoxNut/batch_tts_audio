@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "skip_populated_fields": true,
+  "engines": {
+    "aivis_url": "http://127.0.0.1:10101",
+    "irodori_url": "http://127.0.0.1:8088",
+    "irodori_model": "irodori-tts",
+    "irodori_voice": "none",
+    "irodori_num_steps": 24,
+    "irodori_seed": 42,
+    "piper_executable": ""
+  },
+  "profiles": []
+}

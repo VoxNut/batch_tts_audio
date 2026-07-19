@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Tuple
 from .config import (
     ENGINE_AIVIS,
     ENGINE_IRODORI,
+    ENGINE_KOKORO,
     ENGINE_PIPER,
     EngineSettings,
 )
@@ -81,6 +82,8 @@ def synthesize(spec: SynthesisSpec, settings: EngineSettings) -> bytes:
         return _synthesize_aivis(text, spec, settings)
     if spec.engine == ENGINE_IRODORI:
         return _synthesize_irodori(text, spec, settings)
+    if spec.engine == ENGINE_KOKORO:
+        return _synthesize_kokoro(text, spec, settings)
     if spec.engine == ENGINE_PIPER:
         return _synthesize_piper(text, spec, settings)
     raise EngineError(f"unknown TTS engine: {spec.engine}")
@@ -139,6 +142,26 @@ def _synthesize_irodori(text: str, spec: SynthesisSpec, settings: EngineSettings
     return wav
 
 
+def _synthesize_kokoro(text: str, spec: SynthesisSpec, settings: EngineSettings) -> bytes:
+    payload = {
+        "model": "kokoro",
+        "input": text,
+        "voice": settings.kokoro_voice,
+        "response_format": "wav",
+        "speed": spec.speed,
+    }
+    request = urllib.request.Request(
+        f"{settings.kokoro_url.rstrip('/')}/v1/audio/speech",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    wav = _read_bytes(request, timeout=180)
+    if len(wav) <= 44:
+        raise EngineError("Kokoro returned empty audio")
+    return wav
+
+
 def _synthesize_piper(text: str, spec: SynthesisSpec, settings: EngineSettings) -> bytes:
     executable = Path(settings.piper_executable).expanduser()
     model = Path(spec.piper_model).expanduser()
@@ -182,14 +205,27 @@ def synthesis_fingerprint(spec: SynthesisSpec, settings: EngineSettings) -> Dict
     """Return only settings that can change the generated waveform."""
     common: Dict[str, Any] = {"engine": spec.engine, "speed": spec.speed}
     if spec.engine == ENGINE_AIVIS:
-        common["speaker_id"] = spec.speaker_id
+        common.update(
+            {
+                "server": settings.aivis_url.rstrip("/"),
+                "speaker_id": spec.speaker_id,
+            }
+        )
     elif spec.engine == ENGINE_IRODORI:
         common.update(
             {
+                "server": settings.irodori_url.rstrip("/"),
                 "model": settings.irodori_model,
                 "voice": settings.irodori_voice,
                 "steps": settings.irodori_num_steps,
                 "seed": settings.irodori_seed,
+            }
+        )
+    elif spec.engine == ENGINE_KOKORO:
+        common.update(
+            {
+                "server": settings.kokoro_url.rstrip("/"),
+                "voice": settings.kokoro_voice,
             }
         )
     elif spec.engine == ENGINE_PIPER:
@@ -223,6 +259,28 @@ def check_irodori(settings: EngineSettings) -> str:
     device = model.get("model_device", "unknown device")
     state = "loaded" if runtime.get("loaded") else "not loaded"
     return f"Irodori-TTS ({device}, {state})"
+
+
+def list_kokoro_voices(settings: EngineSettings) -> List[str]:
+    response = _read_json(
+        f"{settings.kokoro_url.rstrip('/')}/api/kokoro/voices",
+        timeout=15,
+    )
+    if not isinstance(response, dict) or not isinstance(response.get("voices"), list):
+        raise EngineError("Kokoro server returned an invalid voice list")
+    voices = [str(voice) for voice in response["voices"]]
+    if not voices:
+        raise EngineError("Kokoro server returned no voices")
+    return voices
+
+
+def check_kokoro(settings: EngineSettings) -> str:
+    voices = list_kokoro_voices(settings)
+    if settings.kokoro_voice not in voices:
+        raise EngineError(
+            f"voice '{settings.kokoro_voice}' is unavailable ({len(voices)} voices found)"
+        )
+    return f"Kokoro-82M ready ({len(voices)} voices)"
 
 
 def check_piper(settings: EngineSettings) -> str:

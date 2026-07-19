@@ -3,6 +3,7 @@ from __future__ import annotations
 from batch_tts_audio.config import (
     ENGINE_AIVIS,
     ENGINE_IRODORI,
+    ENGINE_KOKORO,
     ENGINE_PIPER,
     AppConfig,
     Profile,
@@ -10,7 +11,7 @@ from batch_tts_audio.config import (
 )
 
 
-def test_legacy_config_migrates_to_version_two() -> None:
+def test_legacy_config_migrates_to_current_version() -> None:
     legacy = {
         "voicevox_url": "http://localhost:10101",
         "piper_exe": "piper.exe",
@@ -40,11 +41,13 @@ def test_legacy_config_migrates_to_version_two() -> None:
 
     config = AppConfig.from_dict(legacy)
 
-    assert config.schema_version == 2
+    assert config.schema_version == 3
     assert config.skip_populated_fields is False
     assert config.engines.aivis_url == "http://localhost:10101"
     assert config.engines.piper_executable == "piper.exe"
     assert config.engines.irodori_voice == "sample"
+    assert config.engines.kokoro_url == "http://127.0.0.1:5051"
+    assert config.engines.kokoro_voice == "af_heart"
     profile = config.profiles[0]
     assert profile.primary_engine == ENGINE_AIVIS
     assert profile.aivis_speaker_id == 123
@@ -84,7 +87,7 @@ def test_legacy_values_win_over_anki_shallow_merged_defaults() -> None:
     assert config.engines.piper_executable == "C:/tts/piper.exe"
 
 
-def test_version_two_round_trip_is_lossless() -> None:
+def test_current_version_round_trip_is_lossless() -> None:
     original = AppConfig(
         profiles=[
             Profile(
@@ -97,6 +100,28 @@ def test_version_two_round_trip_is_lossless() -> None:
             )
         ]
     )
+
+    restored = AppConfig.from_dict(original.to_dict())
+
+    assert restored.to_dict() == original.to_dict()
+
+
+def test_kokoro_profile_and_settings_round_trip() -> None:
+    original = AppConfig(
+        profiles=[
+            Profile(
+                name="English",
+                note_type="English Mining",
+                primary_engine=ENGINE_KOKORO,
+                speed=1.1,
+                word_text_field="Word",
+                word_audio_field="WordAudio",
+                sentence_enabled=False,
+            )
+        ]
+    )
+    original.engines.kokoro_url = "http://127.0.0.1:5052"
+    original.engines.kokoro_voice = "am_michael"
 
     restored = AppConfig.from_dict(original.to_dict())
 

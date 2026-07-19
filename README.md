@@ -11,7 +11,8 @@ hard-coded field names.
 | --- | --- | --- |
 | AivisSpeech | Japanese | A running VOICEVOX-compatible AivisSpeech server |
 | Irodori-TTS | Japanese, including reference voices | A running [Irodori-TTS-Server](https://github.com/Aratako/Irodori-TTS-Server) |
-| Piper | Local/offline voices, especially English | A Piper executable and an ONNX voice model |
+| [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | Natural English (recommended) | The companion fallback server running on port 5051 |
+| Piper | Lightweight legacy English fallback | A Piper executable and an ONNX voice model |
 
 `ffmpeg` must be available on `PATH`; the add-on uses it to create compact,
 Anki-compatible MP3 files.
@@ -29,6 +30,13 @@ Generation runs as an Anki background collection operation. Network and model
 work no longer blocks the browser UI, and all note changes are grouped into one
 undoable operation.
 
+Kokoro expects the configured server to expose `POST /v1/audio/speech` and
+`GET /api/kokoro/voices`. This installation's Yomitan fallback server provides
+both endpoints at `http://127.0.0.1:5051` through CPU-only ONNX Runtime, so
+Irodori retains the GPU. The default English voice is `af_heart`; use
+**Load voices** in the Engines tab to choose from all voices exposed by the
+server.
+
 ## Profiles
 
 A profile contains:
@@ -45,8 +53,8 @@ cannot target the same note type, avoiding ambiguous configuration.
 
 Audio filenames include a readable text slug and a hash of every setting that
 can affect the waveform. This prevents collisions between speakers, speeds,
-models, and Irodori voices. Identical requests are synthesized once per batch
-and reused across all matching notes.
+models, Irodori voices, Kokoro voices, and server endpoints. Identical requests
+are synthesized once per batch and reused across all matching notes.
 
 Existing populated audio fields are skipped by default. Disable that option in
 the Engines tab when you intentionally want to replace their audio.

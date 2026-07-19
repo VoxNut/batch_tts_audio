@@ -1,0 +1,62 @@
+from __future__ import annotations
+
+import json
+import urllib.request
+
+from batch_tts_audio.config import ENGINE_KOKORO, EngineSettings
+from batch_tts_audio.engines import SynthesisSpec, list_kokoro_voices, synthesize
+
+
+class FakeResponse:
+    def __init__(self, body: bytes) -> None:
+        self.body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args) -> None:
+        return None
+
+    def read(self) -> bytes:
+        return self.body
+
+
+def test_kokoro_adapter_uses_openai_speech_endpoint(monkeypatch) -> None:
+    captured = {}
+
+    def fake_urlopen(request, timeout):
+        captured["url"] = request.full_url
+        captured["timeout"] = timeout
+        captured["payload"] = json.loads(request.data)
+        return FakeResponse(b"RIFF" + (b"x" * 100))
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    settings = EngineSettings(
+        kokoro_url="http://localhost:5051/",
+        kokoro_voice="am_michael",
+    )
+
+    wav = synthesize(
+        SynthesisSpec("Hello", ENGINE_KOKORO, speed=1.15),
+        settings,
+    )
+
+    assert wav.startswith(b"RIFF")
+    assert captured["url"] == "http://localhost:5051/v1/audio/speech"
+    assert captured["payload"] == {
+        "model": "kokoro",
+        "input": "Hello",
+        "voice": "am_michael",
+        "response_format": "wav",
+        "speed": 1.15,
+    }
+
+
+def test_kokoro_voice_listing(monkeypatch) -> None:
+    def fake_urlopen(_request, timeout):
+        assert timeout == 15
+        return FakeResponse(json.dumps({"voices": ["af_heart", "am_michael"]}).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+
+    assert list_kokoro_voices(EngineSettings()) == ["af_heart", "am_michael"]

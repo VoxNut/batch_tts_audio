@@ -5,15 +5,17 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Set
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 ENGINE_AIVIS = "aivis"
 ENGINE_IRODORI = "irodori"
+ENGINE_KOKORO = "kokoro"
 ENGINE_PIPER = "piper"
 
 ENGINE_LABELS = {
     ENGINE_AIVIS: "AivisSpeech (Japanese)",
     ENGINE_IRODORI: "Irodori-TTS (Japanese)",
+    ENGINE_KOKORO: "Kokoro-82M (English)",
     ENGINE_PIPER: "Piper (local model)",
 }
 
@@ -26,6 +28,8 @@ def normalize_engine(value: Any, default: str = ENGINE_AIVIS) -> str:
         "aivisspeech": ENGINE_AIVIS,
         "irodori": ENGINE_IRODORI,
         "irodori-tts": ENGINE_IRODORI,
+        "kokoro": ENGINE_KOKORO,
+        "kokoro-82m": ENGINE_KOKORO,
         "piper": ENGINE_PIPER,
     }
     return aliases.get(engine, default)
@@ -55,6 +59,8 @@ class EngineSettings:
     irodori_voice: str = "none"
     irodori_num_steps: int = 24
     irodori_seed: int = 42
+    kokoro_url: str = "http://127.0.0.1:5051"
+    kokoro_voice: str = "af_heart"
     piper_executable: str = ""
 
     @classmethod
@@ -70,6 +76,10 @@ class EngineSettings:
                 raw.get("irodori_num_steps"), cls.irodori_num_steps, 4, 100
             ),
             irodori_seed=_bounded_int(raw.get("irodori_seed"), cls.irodori_seed, 0, 2_147_483_647),
+            kokoro_url=str(raw.get("kokoro_url", cls.kokoro_url)).strip(),
+            kokoro_voice=(
+                str(raw.get("kokoro_voice", cls.kokoro_voice)).strip() or cls.kokoro_voice
+            ),
             piper_executable=str(raw.get("piper_executable", "")).strip(),
         )
 
@@ -81,6 +91,8 @@ class EngineSettings:
             "irodori_voice": self.irodori_voice,
             "irodori_num_steps": self.irodori_num_steps,
             "irodori_seed": self.irodori_seed,
+            "kokoro_url": self.kokoro_url,
+            "kokoro_voice": self.kokoro_voice,
             "piper_executable": self.piper_executable,
         }
 
@@ -106,7 +118,7 @@ class Profile:
     extra_enabled: bool = False
     extra_text_field: str = ""
     extra_audio_field: str = ""
-    extra_engine: str = ENGINE_PIPER
+    extra_engine: str = ENGINE_KOKORO
     extra_piper_model: str = ""
 
     @classmethod
@@ -143,7 +155,7 @@ class Profile:
             ).strip(),
             extra_engine=normalize_engine(
                 raw.get("extra_engine", raw.get("eng_tts_engine")),
-                default=ENGINE_PIPER,
+                default=ENGINE_KOKORO,
             ),
             extra_piper_model=str(
                 raw.get("extra_piper_model", raw.get("eng_piper_model", ""))
@@ -225,6 +237,11 @@ class AppConfig:
             "irodori_voice": source.get("irodori_voice", "none"),
             "irodori_num_steps": source.get("irodori_num_steps", 24),
             "irodori_seed": source.get("irodori_seed", 42),
+            # The original add-on used a flat ``kokoro_url`` key as an
+            # Aivis-compatible Japanese fallback, so do not reuse that legacy
+            # value for the new English Kokoro server.
+            "kokoro_url": "http://127.0.0.1:5051",
+            "kokoro_voice": "af_heart",
             "piper_executable": source.get(
                 "piper_executable",
                 source.get("piper_exe", ""),

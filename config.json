@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "skip_populated_fields": true,
   "engines": {
     "aivis_url": "http://127.0.0.1:10101",
@@ -8,6 +8,8 @@
     "irodori_voice": "none",
     "irodori_num_steps": 24,
     "irodori_seed": 42,
+    "kokoro_url": "http://127.0.0.1:5051",
+    "kokoro_voice": "af_heart",
     "piper_executable": ""
   },
   "profiles": []

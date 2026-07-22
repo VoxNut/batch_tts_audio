@@ -5,15 +5,19 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Set
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 5
+
+DEFAULT_IRODORI_VOICE = "jvs001_male"
 
 ENGINE_AIVIS = "aivis"
 ENGINE_IRODORI = "irodori"
+ENGINE_KOKORO = "kokoro"
 ENGINE_PIPER = "piper"
 
 ENGINE_LABELS = {
     ENGINE_AIVIS: "AivisSpeech (Japanese)",
     ENGINE_IRODORI: "Irodori-TTS (Japanese)",
+    ENGINE_KOKORO: "Kokoro-82M (English)",
     ENGINE_PIPER: "Piper (local model)",
 }
 
@@ -26,6 +30,8 @@ def normalize_engine(value: Any, default: str = ENGINE_AIVIS) -> str:
         "aivisspeech": ENGINE_AIVIS,
         "irodori": ENGINE_IRODORI,
         "irodori-tts": ENGINE_IRODORI,
+        "kokoro": ENGINE_KOKORO,
+        "kokoro-82m": ENGINE_KOKORO,
         "piper": ENGINE_PIPER,
     }
     return aliases.get(engine, default)
@@ -52,9 +58,12 @@ class EngineSettings:
     aivis_url: str = "http://127.0.0.1:10101"
     irodori_url: str = "http://127.0.0.1:8088"
     irodori_model: str = "irodori-tts"
-    irodori_voice: str = "none"
-    irodori_num_steps: int = 24
+    irodori_voice: str = DEFAULT_IRODORI_VOICE
+    irodori_num_steps: int = 40
     irodori_seed: int = 42
+    irodori_cfg_scale_speaker: float = 3.0
+    kokoro_url: str = "http://127.0.0.1:5051"
+    kokoro_voice: str = "af_heart"
     piper_executable: str = ""
 
     @classmethod
@@ -65,11 +74,23 @@ class EngineSettings:
             irodori_model=(
                 str(raw.get("irodori_model", cls.irodori_model)).strip() or cls.irodori_model
             ),
-            irodori_voice=(str(raw.get("irodori_voice", cls.irodori_voice)).strip() or "none"),
+            irodori_voice=(
+                str(raw.get("irodori_voice", cls.irodori_voice)).strip() or cls.irodori_voice
+            ),
             irodori_num_steps=_bounded_int(
                 raw.get("irodori_num_steps"), cls.irodori_num_steps, 4, 100
             ),
             irodori_seed=_bounded_int(raw.get("irodori_seed"), cls.irodori_seed, 0, 2_147_483_647),
+            irodori_cfg_scale_speaker=_bounded_float(
+                raw.get("irodori_cfg_scale_speaker"),
+                cls.irodori_cfg_scale_speaker,
+                0.0,
+                10.0,
+            ),
+            kokoro_url=str(raw.get("kokoro_url", cls.kokoro_url)).strip(),
+            kokoro_voice=(
+                str(raw.get("kokoro_voice", cls.kokoro_voice)).strip() or cls.kokoro_voice
+            ),
             piper_executable=str(raw.get("piper_executable", "")).strip(),
         )
 
@@ -81,6 +102,9 @@ class EngineSettings:
             "irodori_voice": self.irodori_voice,
             "irodori_num_steps": self.irodori_num_steps,
             "irodori_seed": self.irodori_seed,
+            "irodori_cfg_scale_speaker": self.irodori_cfg_scale_speaker,
+            "kokoro_url": self.kokoro_url,
+            "kokoro_voice": self.kokoro_voice,
             "piper_executable": self.piper_executable,
         }
 
@@ -106,7 +130,7 @@ class Profile:
     extra_enabled: bool = False
     extra_text_field: str = ""
     extra_audio_field: str = ""
-    extra_engine: str = ENGINE_PIPER
+    extra_engine: str = ENGINE_KOKORO
     extra_piper_model: str = ""
 
     @classmethod
@@ -143,7 +167,7 @@ class Profile:
             ).strip(),
             extra_engine=normalize_engine(
                 raw.get("extra_engine", raw.get("eng_tts_engine")),
-                default=ENGINE_PIPER,
+                default=ENGINE_KOKORO,
             ),
             extra_piper_model=str(
                 raw.get("extra_piper_model", raw.get("eng_piper_model", ""))
@@ -185,6 +209,10 @@ class AppConfig:
     @classmethod
     def from_dict(cls, raw: Optional[Mapping[str, Any]]) -> "AppConfig":
         source: Mapping[str, Any] = raw or {}
+        try:
+            source_schema = int(source.get("schema_version", 0))
+        except (TypeError, ValueError):
+            source_schema = 0
         engine_source = dict(source.get("engines", {}) or {})
 
         # Anki shallow-merges config.json into the user's legacy config. That can
@@ -222,9 +250,15 @@ class AppConfig:
             ),
             "irodori_url": source.get("irodori_url", "http://127.0.0.1:8088"),
             "irodori_model": source.get("irodori_model", "irodori-tts"),
-            "irodori_voice": source.get("irodori_voice", "none"),
-            "irodori_num_steps": source.get("irodori_num_steps", 24),
+            "irodori_voice": source.get("irodori_voice", DEFAULT_IRODORI_VOICE),
+            "irodori_num_steps": source.get("irodori_num_steps", 40),
             "irodori_seed": source.get("irodori_seed", 42),
+            "irodori_cfg_scale_speaker": source.get("irodori_cfg_scale_speaker", 3.0),
+            # The original add-on used a flat ``kokoro_url`` key as an
+            # Aivis-compatible Japanese fallback, so do not reuse that legacy
+            # value for the new English Kokoro server.
+            "kokoro_url": "http://127.0.0.1:5051",
+            "kokoro_voice": "af_heart",
             "piper_executable": source.get(
                 "piper_executable",
                 source.get("piper_exe", ""),
@@ -235,6 +269,23 @@ class AppConfig:
                 engine_source[key] = value
             else:
                 engine_source.setdefault(key, value)
+
+        # Version 3 used Irodori's ``none`` voice, which generates an
+        # unconstrained speaker. Migrate it to the curated local male reference
+        # so repeated batches and Yomitan lookups keep one stable identity.
+        if source_schema < 4 and str(engine_source.get("irodori_voice", "")).strip().lower() in {
+            "",
+            "none",
+        }:
+            engine_source["irodori_voice"] = DEFAULT_IRODORI_VOICE
+
+        # Version 4 used a speed-oriented 24-step sampler with strong speaker
+        # guidance. Short cloned words exposed codec tones, so move old configs
+        # to the model's full quality sampler and gentler reference guidance.
+        if source_schema < 5:
+            if _bounded_int(engine_source.get("irodori_num_steps"), 40, 4, 100) <= 24:
+                engine_source["irodori_num_steps"] = 40
+            engine_source.setdefault("irodori_cfg_scale_speaker", 3.0)
 
         if not profiles_raw and source.get("note_type"):
             profiles_raw = [source]

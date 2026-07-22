@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from batch_tts_audio.audio import audio_filename, extract_sentences, plain_text
-from batch_tts_audio.config import ENGINE_AIVIS, EngineSettings
+from batch_tts_audio.config import ENGINE_AIVIS, ENGINE_KOKORO, EngineSettings
 from batch_tts_audio.engines import SynthesisSpec
 
 
@@ -27,3 +27,16 @@ def test_audio_filename_is_stable_and_voice_specific() -> None:
     assert audio_filename(first, settings) == audio_filename(same, settings)
     assert audio_filename(first, settings) != audio_filename(different_voice, settings)
     assert audio_filename(first, settings).endswith(".mp3")
+
+
+def test_kokoro_filename_changes_with_voice_and_server() -> None:
+    spec = SynthesisSpec("hello", ENGINE_KOKORO, speed=1.0)
+    heart = EngineSettings(kokoro_voice="af_heart")
+    michael = EngineSettings(kokoro_voice="am_michael")
+    other_server = EngineSettings(
+        kokoro_voice="af_heart",
+        kokoro_url="http://127.0.0.1:5052",
+    )
+
+    assert audio_filename(spec, heart) != audio_filename(spec, michael)
+    assert audio_filename(spec, heart) != audio_filename(spec, other_server)

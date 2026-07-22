@@ -3,7 +3,7 @@
   "package": "batch_tts_audio",
   "conflicts": ["voicevox_batch_audio"],
   "homepage": "https://github.com/VoxNut/batch_tts_audio",
-  "mod": 1784451600,
+  "mod": 1784459538,
   "max_point_version": 0,
   "min_point_version": 50
 }

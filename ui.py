@@ -35,6 +35,7 @@ from .addon import load_config, save_config
 from .config import (
     ENGINE_AIVIS,
     ENGINE_IRODORI,
+    ENGINE_KOKORO,
     ENGINE_LABELS,
     ENGINE_PIPER,
     AppConfig,
@@ -46,8 +47,11 @@ from .engines import (
     EngineError,
     check_aivis,
     check_irodori,
+    check_kokoro,
     check_piper,
     list_aivis_speakers,
+    list_irodori_voices,
+    list_kokoro_voices,
 )
 
 
@@ -87,8 +91,8 @@ class ConfigDialog(QDialog):
     # ------------------------------------------------------------------
 
     def _build_engines_tab(self) -> QWidget:
-        tab = QWidget()
-        layout = QVBoxLayout(tab)
+        container = QWidget()
+        layout = QVBoxLayout(container)
 
         behavior = QGroupBox("Batch behavior")
         behavior_form = QFormLayout(behavior)
@@ -117,29 +121,64 @@ class ConfigDialog(QDialog):
         irodori_form = QFormLayout(irodori)
         self.irodori_url = QLineEdit(self.config.engines.irodori_url)
         self.irodori_model = QLineEdit(self.config.engines.irodori_model)
-        self.irodori_voice = QLineEdit(self.config.engines.irodori_voice)
-        self.irodori_voice.setPlaceholderText(
-            "none, or a filename stem from the server's voices folder"
-        )
+        self.irodori_voice = QComboBox()
+        self.irodori_voice.setEditable(True)
+        self.irodori_voice.addItems(["jvs001_male", "jvs002_female"])
+        self.irodori_voice.setCurrentText(self.config.engines.irodori_voice)
         self.irodori_steps = QSpinBox()
         self.irodori_steps.setRange(4, 100)
         self.irodori_steps.setValue(self.config.engines.irodori_num_steps)
         self.irodori_seed = QSpinBox()
         self.irodori_seed.setRange(0, 2_147_483_647)
         self.irodori_seed.setValue(self.config.engines.irodori_seed)
+        self.irodori_speaker_guidance = QDoubleSpinBox()
+        self.irodori_speaker_guidance.setRange(0.0, 10.0)
+        self.irodori_speaker_guidance.setDecimals(1)
+        self.irodori_speaker_guidance.setSingleStep(0.5)
+        self.irodori_speaker_guidance.setValue(self.config.engines.irodori_cfg_scale_speaker)
         irodori_form.addRow("Server URL", self.irodori_url)
         irodori_form.addRow("Model", self.irodori_model)
-        irodori_form.addRow("Voice ID", self.irodori_voice)
+        irodori_form.addRow("Reference voice", self.irodori_voice)
+        voice_hint = QLabel(
+            "jvs001_male is the default; choose jvs002_female for the curated female voice."
+        )
+        voice_hint.setWordWrap(True)
+        irodori_form.addRow("", voice_hint)
         irodori_form.addRow("Quality steps", self.irodori_steps)
         irodori_form.addRow("Seed", self.irodori_seed)
+        irodori_form.addRow("Speaker guidance", self.irodori_speaker_guidance)
         irodori_actions = QHBoxLayout()
         irodori_check = QPushButton("Check connection")
         irodori_check.clicked.connect(self._check_irodori)
+        irodori_voices = QPushButton("Load voices")
+        irodori_voices.clicked.connect(self._load_irodori_voices)
         self.irodori_status = QLabel("Not checked")
         irodori_actions.addWidget(irodori_check)
+        irodori_actions.addWidget(irodori_voices)
         irodori_actions.addWidget(self.irodori_status, 1)
         irodori_form.addRow(irodori_actions)
         layout.addWidget(irodori)
+
+        kokoro = QGroupBox("Kokoro-82M (English)")
+        kokoro_form = QFormLayout(kokoro)
+        self.kokoro_url = QLineEdit(self.config.engines.kokoro_url)
+        self.kokoro_voice = QComboBox()
+        self.kokoro_voice.setEditable(True)
+        self.kokoro_voice.addItems(["af_heart", "af_bella", "af_nicole", "am_adam", "am_michael"])
+        self.kokoro_voice.setCurrentText(self.config.engines.kokoro_voice)
+        kokoro_form.addRow("Fallback server URL", self.kokoro_url)
+        kokoro_form.addRow("Voice", self.kokoro_voice)
+        kokoro_actions = QHBoxLayout()
+        kokoro_check = QPushButton("Check connection")
+        kokoro_check.clicked.connect(self._check_kokoro)
+        kokoro_voices = QPushButton("Load voices")
+        kokoro_voices.clicked.connect(self._load_kokoro_voices)
+        self.kokoro_status = QLabel("Not checked")
+        kokoro_actions.addWidget(kokoro_check)
+        kokoro_actions.addWidget(kokoro_voices)
+        kokoro_actions.addWidget(self.kokoro_status, 1)
+        kokoro_form.addRow(kokoro_actions)
+        layout.addWidget(kokoro)
 
         piper = QGroupBox("Piper")
         piper_form = QFormLayout(piper)
@@ -156,7 +195,10 @@ class ConfigDialog(QDialog):
         piper_form.addRow(piper_actions)
         layout.addWidget(piper)
         layout.addStretch(1)
-        return tab
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(container)
+        return scroll
 
     # ------------------------------------------------------------------
     # Profiles
@@ -477,7 +519,7 @@ class ConfigDialog(QDialog):
     def _update_primary_visibility(self) -> None:
         engine = self.primary_engine.currentData()
         is_aivis = engine == ENGINE_AIVIS
-        has_speed = engine in (ENGINE_AIVIS, ENGINE_IRODORI)
+        has_speed = engine in (ENGINE_AIVIS, ENGINE_IRODORI, ENGINE_KOKORO)
         is_piper = engine == ENGINE_PIPER
         self.primary_speaker_label.setVisible(is_aivis)
         self.speaker_id.setVisible(is_aivis)
@@ -577,9 +619,12 @@ class ConfigDialog(QDialog):
                 "aivis_url": self.aivis_url.text(),
                 "irodori_url": self.irodori_url.text(),
                 "irodori_model": self.irodori_model.text(),
-                "irodori_voice": self.irodori_voice.text(),
+                "irodori_voice": self.irodori_voice.currentText(),
                 "irodori_num_steps": self.irodori_steps.value(),
                 "irodori_seed": self.irodori_seed.value(),
+                "irodori_cfg_scale_speaker": self.irodori_speaker_guidance.value(),
+                "kokoro_url": self.kokoro_url.text(),
+                "kokoro_voice": self.kokoro_voice.currentText(),
                 "piper_executable": self.piper_executable.text(),
             }
         )
@@ -620,6 +665,41 @@ class ConfigDialog(QDialog):
             self._set_status(self.irodori_status, message, True)
         except EngineError as error:
             self._set_status(self.irodori_status, str(error), False)
+
+    def _load_irodori_voices(self) -> None:
+        try:
+            voices = list_irodori_voices(self._settings_from_form())
+        except EngineError as error:
+            self._set_status(self.irodori_status, str(error), False)
+            return
+        current = self.irodori_voice.currentText()
+        self.irodori_voice.clear()
+        self.irodori_voice.addItems(voices)
+        self.irodori_voice.setCurrentText(current if current in voices else voices[0])
+        self._set_status(
+            self.irodori_status,
+            f"Loaded {len(voices)} reference voices",
+            True,
+        )
+
+    def _check_kokoro(self) -> None:
+        try:
+            message = check_kokoro(self._settings_from_form())
+            self._set_status(self.kokoro_status, message, True)
+        except EngineError as error:
+            self._set_status(self.kokoro_status, str(error), False)
+
+    def _load_kokoro_voices(self) -> None:
+        try:
+            voices = list_kokoro_voices(self._settings_from_form())
+        except EngineError as error:
+            self._set_status(self.kokoro_status, str(error), False)
+            return
+        current = self.kokoro_voice.currentText()
+        self.kokoro_voice.clear()
+        self.kokoro_voice.addItems(voices)
+        self.kokoro_voice.setCurrentText(current if current in voices else voices[0])
+        self._set_status(self.kokoro_status, f"Loaded {len(voices)} voices", True)
 
     def _check_piper(self) -> None:
         try:

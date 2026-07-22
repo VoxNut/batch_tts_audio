@@ -258,7 +258,30 @@ def check_irodori(settings: EngineSettings) -> str:
     runtime = status.get("runtime", {}) if isinstance(status, dict) else {}
     device = model.get("model_device", "unknown device")
     state = "loaded" if runtime.get("loaded") else "not loaded"
-    return f"Irodori-TTS ({device}, {state})"
+    voices = list_irodori_voices(settings)
+    if settings.irodori_voice not in voices:
+        raise EngineError(
+            f"voice '{settings.irodori_voice}' is unavailable "
+            f"({len(voices)} reference voices found)"
+        )
+    return f"Irodori-TTS ({device}, {state}, voice: {settings.irodori_voice})"
+
+
+def list_irodori_voices(settings: EngineSettings) -> List[str]:
+    response = _read_json(
+        f"{settings.irodori_url.rstrip('/')}/v1/audio/voices",
+        timeout=15,
+    )
+    if not isinstance(response, dict) or not isinstance(response.get("data"), list):
+        raise EngineError("Irodori-TTS returned an invalid voice list")
+    voices = [
+        str(item["id"])
+        for item in response["data"]
+        if isinstance(item, dict) and item.get("id") and item.get("no_ref") is False
+    ]
+    if not voices:
+        raise EngineError("Irodori-TTS returned no reference voices")
+    return voices
 
 
 def list_kokoro_voices(settings: EngineSettings) -> List[str]:

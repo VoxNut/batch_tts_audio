@@ -50,6 +50,7 @@ from .engines import (
     check_kokoro,
     check_piper,
     list_aivis_speakers,
+    list_irodori_voices,
     list_kokoro_voices,
 )
 
@@ -120,10 +121,10 @@ class ConfigDialog(QDialog):
         irodori_form = QFormLayout(irodori)
         self.irodori_url = QLineEdit(self.config.engines.irodori_url)
         self.irodori_model = QLineEdit(self.config.engines.irodori_model)
-        self.irodori_voice = QLineEdit(self.config.engines.irodori_voice)
-        self.irodori_voice.setPlaceholderText(
-            "none, or a filename stem from the server's voices folder"
-        )
+        self.irodori_voice = QComboBox()
+        self.irodori_voice.setEditable(True)
+        self.irodori_voice.addItems(["jvs001_male", "jvs002_female"])
+        self.irodori_voice.setCurrentText(self.config.engines.irodori_voice)
         self.irodori_steps = QSpinBox()
         self.irodori_steps.setRange(4, 100)
         self.irodori_steps.setValue(self.config.engines.irodori_num_steps)
@@ -132,14 +133,22 @@ class ConfigDialog(QDialog):
         self.irodori_seed.setValue(self.config.engines.irodori_seed)
         irodori_form.addRow("Server URL", self.irodori_url)
         irodori_form.addRow("Model", self.irodori_model)
-        irodori_form.addRow("Voice ID", self.irodori_voice)
+        irodori_form.addRow("Reference voice", self.irodori_voice)
+        voice_hint = QLabel(
+            "jvs001_male is the default; choose jvs002_female for the curated female voice."
+        )
+        voice_hint.setWordWrap(True)
+        irodori_form.addRow("", voice_hint)
         irodori_form.addRow("Quality steps", self.irodori_steps)
         irodori_form.addRow("Seed", self.irodori_seed)
         irodori_actions = QHBoxLayout()
         irodori_check = QPushButton("Check connection")
         irodori_check.clicked.connect(self._check_irodori)
+        irodori_voices = QPushButton("Load voices")
+        irodori_voices.clicked.connect(self._load_irodori_voices)
         self.irodori_status = QLabel("Not checked")
         irodori_actions.addWidget(irodori_check)
+        irodori_actions.addWidget(irodori_voices)
         irodori_actions.addWidget(self.irodori_status, 1)
         irodori_form.addRow(irodori_actions)
         layout.addWidget(irodori)
@@ -604,7 +613,7 @@ class ConfigDialog(QDialog):
                 "aivis_url": self.aivis_url.text(),
                 "irodori_url": self.irodori_url.text(),
                 "irodori_model": self.irodori_model.text(),
-                "irodori_voice": self.irodori_voice.text(),
+                "irodori_voice": self.irodori_voice.currentText(),
                 "irodori_num_steps": self.irodori_steps.value(),
                 "irodori_seed": self.irodori_seed.value(),
                 "kokoro_url": self.kokoro_url.text(),
@@ -649,6 +658,22 @@ class ConfigDialog(QDialog):
             self._set_status(self.irodori_status, message, True)
         except EngineError as error:
             self._set_status(self.irodori_status, str(error), False)
+
+    def _load_irodori_voices(self) -> None:
+        try:
+            voices = list_irodori_voices(self._settings_from_form())
+        except EngineError as error:
+            self._set_status(self.irodori_status, str(error), False)
+            return
+        current = self.irodori_voice.currentText()
+        self.irodori_voice.clear()
+        self.irodori_voice.addItems(voices)
+        self.irodori_voice.setCurrentText(current if current in voices else voices[0])
+        self._set_status(
+            self.irodori_status,
+            f"Loaded {len(voices)} reference voices",
+            True,
+        )
 
     def _check_kokoro(self) -> None:
         try:

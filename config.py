@@ -5,7 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Set
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
+
+DEFAULT_IRODORI_VOICE = "jvs001_male"
 
 ENGINE_AIVIS = "aivis"
 ENGINE_IRODORI = "irodori"
@@ -56,7 +58,7 @@ class EngineSettings:
     aivis_url: str = "http://127.0.0.1:10101"
     irodori_url: str = "http://127.0.0.1:8088"
     irodori_model: str = "irodori-tts"
-    irodori_voice: str = "none"
+    irodori_voice: str = DEFAULT_IRODORI_VOICE
     irodori_num_steps: int = 24
     irodori_seed: int = 42
     kokoro_url: str = "http://127.0.0.1:5051"
@@ -71,7 +73,9 @@ class EngineSettings:
             irodori_model=(
                 str(raw.get("irodori_model", cls.irodori_model)).strip() or cls.irodori_model
             ),
-            irodori_voice=(str(raw.get("irodori_voice", cls.irodori_voice)).strip() or "none"),
+            irodori_voice=(
+                str(raw.get("irodori_voice", cls.irodori_voice)).strip() or cls.irodori_voice
+            ),
             irodori_num_steps=_bounded_int(
                 raw.get("irodori_num_steps"), cls.irodori_num_steps, 4, 100
             ),
@@ -197,6 +201,10 @@ class AppConfig:
     @classmethod
     def from_dict(cls, raw: Optional[Mapping[str, Any]]) -> "AppConfig":
         source: Mapping[str, Any] = raw or {}
+        try:
+            source_schema = int(source.get("schema_version", 0))
+        except (TypeError, ValueError):
+            source_schema = 0
         engine_source = dict(source.get("engines", {}) or {})
 
         # Anki shallow-merges config.json into the user's legacy config. That can
@@ -234,7 +242,7 @@ class AppConfig:
             ),
             "irodori_url": source.get("irodori_url", "http://127.0.0.1:8088"),
             "irodori_model": source.get("irodori_model", "irodori-tts"),
-            "irodori_voice": source.get("irodori_voice", "none"),
+            "irodori_voice": source.get("irodori_voice", DEFAULT_IRODORI_VOICE),
             "irodori_num_steps": source.get("irodori_num_steps", 24),
             "irodori_seed": source.get("irodori_seed", 42),
             # The original add-on used a flat ``kokoro_url`` key as an
@@ -252,6 +260,15 @@ class AppConfig:
                 engine_source[key] = value
             else:
                 engine_source.setdefault(key, value)
+
+        # Version 3 used Irodori's ``none`` voice, which generates an
+        # unconstrained speaker. Migrate it to the curated local male reference
+        # so repeated batches and Yomitan lookups keep one stable identity.
+        if source_schema < 4 and str(engine_source.get("irodori_voice", "")).strip().lower() in {
+            "",
+            "none",
+        }:
+            engine_source["irodori_voice"] = DEFAULT_IRODORI_VOICE
 
         if not profiles_raw and source.get("note_type"):
             profiles_raw = [source]

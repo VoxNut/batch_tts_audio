@@ -4,7 +4,12 @@ import json
 import urllib.request
 
 from batch_tts_audio.config import ENGINE_KOKORO, EngineSettings
-from batch_tts_audio.engines import SynthesisSpec, list_kokoro_voices, synthesize
+from batch_tts_audio.engines import (
+    SynthesisSpec,
+    list_irodori_voices,
+    list_kokoro_voices,
+    synthesize,
+)
 
 
 class FakeResponse:
@@ -60,3 +65,25 @@ def test_kokoro_voice_listing(monkeypatch) -> None:
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
 
     assert list_kokoro_voices(EngineSettings()) == ["af_heart", "am_michael"]
+
+
+def test_irodori_voice_listing_excludes_unconstrained_voice(monkeypatch) -> None:
+    payload = {
+        "object": "list",
+        "data": [
+            {"id": "jvs001_male", "no_ref": False},
+            {"id": "jvs002_female", "no_ref": False},
+            {"id": "none", "no_ref": True},
+        ],
+    }
+
+    def fake_urlopen(_request, timeout):
+        assert timeout == 15
+        return FakeResponse(json.dumps(payload).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+
+    assert list_irodori_voices(EngineSettings()) == [
+        "jvs001_male",
+        "jvs002_female",
+    ]

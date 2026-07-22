@@ -41,7 +41,7 @@ def test_legacy_config_migrates_to_current_version() -> None:
 
     config = AppConfig.from_dict(legacy)
 
-    assert config.schema_version == 4
+    assert config.schema_version == 5
     assert config.skip_populated_fields is False
     assert config.engines.aivis_url == "http://localhost:10101"
     assert config.engines.piper_executable == "piper.exe"
@@ -116,6 +116,8 @@ def test_version_3_random_irodori_voice_migrates_to_curated_male() -> None:
     )
 
     assert restored.engines.irodori_voice == "jvs001_male"
+    assert restored.engines.irodori_num_steps == 40
+    assert restored.engines.irodori_cfg_scale_speaker == 3.0
 
 
 def test_kokoro_profile_and_settings_round_trip() -> None:

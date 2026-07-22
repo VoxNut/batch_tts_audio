@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import urllib.request
 
-from batch_tts_audio.config import ENGINE_KOKORO, EngineSettings
+from batch_tts_audio.config import ENGINE_IRODORI, ENGINE_KOKORO, EngineSettings
 from batch_tts_audio.engines import (
     SynthesisSpec,
     list_irodori_voices,
@@ -55,6 +55,39 @@ def test_kokoro_adapter_uses_openai_speech_endpoint(monkeypatch) -> None:
         "response_format": "wav",
         "speed": 1.15,
     }
+
+
+def test_irodori_adapter_avoids_short_comma_chunk_and_uses_quality_sampler(
+    monkeypatch,
+) -> None:
+    captured = {}
+
+    def fake_urlopen(request, timeout):
+        captured["url"] = request.full_url
+        captured["timeout"] = timeout
+        captured["payload"] = json.loads(request.data)
+        return FakeResponse(b"RIFF" + (b"x" * 100))
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    settings = EngineSettings(
+        irodori_url="http://localhost:8088/",
+        irodori_voice="jvs001_male",
+    )
+
+    wav = synthesize(
+        SynthesisSpec("法律が、生活を左右する。", ENGINE_IRODORI),
+        settings,
+    )
+
+    assert wav.startswith(b"RIFF")
+    assert captured["url"] == "http://localhost:8088/v1/audio/speech"
+    assert captured["timeout"] == 900
+    options = captured["payload"]["irodori"]
+    assert options["num_steps"] == 40
+    assert options["t_schedule_mode"] == "linear"
+    assert options["cfg_scale_speaker"] == 3.0
+    assert options["chunk_min_chars"] == 80
+    assert "first_sentence_chunk_min_chars" not in options
 
 
 def test_kokoro_voice_listing(monkeypatch) -> None:

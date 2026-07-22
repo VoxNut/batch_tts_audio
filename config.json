@@ -1,13 +1,14 @@
 {
-  "schema_version": 4,
+  "schema_version": 5,
   "skip_populated_fields": true,
   "engines": {
     "aivis_url": "http://127.0.0.1:10101",
     "irodori_url": "http://127.0.0.1:8088",
     "irodori_model": "irodori-tts",
     "irodori_voice": "jvs001_male",
-    "irodori_num_steps": 24,
+    "irodori_num_steps": 40,
     "irodori_seed": 42,
+    "irodori_cfg_scale_speaker": 3.0,
     "kokoro_url": "http://127.0.0.1:5051",
     "kokoro_voice": "af_heart",
     "piper_executable": ""

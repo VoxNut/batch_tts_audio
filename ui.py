@@ -131,6 +131,11 @@ class ConfigDialog(QDialog):
         self.irodori_seed = QSpinBox()
         self.irodori_seed.setRange(0, 2_147_483_647)
         self.irodori_seed.setValue(self.config.engines.irodori_seed)
+        self.irodori_speaker_guidance = QDoubleSpinBox()
+        self.irodori_speaker_guidance.setRange(0.0, 10.0)
+        self.irodori_speaker_guidance.setDecimals(1)
+        self.irodori_speaker_guidance.setSingleStep(0.5)
+        self.irodori_speaker_guidance.setValue(self.config.engines.irodori_cfg_scale_speaker)
         irodori_form.addRow("Server URL", self.irodori_url)
         irodori_form.addRow("Model", self.irodori_model)
         irodori_form.addRow("Reference voice", self.irodori_voice)
@@ -141,6 +146,7 @@ class ConfigDialog(QDialog):
         irodori_form.addRow("", voice_hint)
         irodori_form.addRow("Quality steps", self.irodori_steps)
         irodori_form.addRow("Seed", self.irodori_seed)
+        irodori_form.addRow("Speaker guidance", self.irodori_speaker_guidance)
         irodori_actions = QHBoxLayout()
         irodori_check = QPushButton("Check connection")
         irodori_check.clicked.connect(self._check_irodori)
@@ -616,6 +622,7 @@ class ConfigDialog(QDialog):
                 "irodori_voice": self.irodori_voice.currentText(),
                 "irodori_num_steps": self.irodori_steps.value(),
                 "irodori_seed": self.irodori_seed.value(),
+                "irodori_cfg_scale_speaker": self.irodori_speaker_guidance.value(),
                 "kokoro_url": self.kokoro_url.text(),
                 "kokoro_voice": self.kokoro_voice.currentText(),
                 "piper_executable": self.piper_executable.text(),

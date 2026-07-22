@@ -124,10 +124,10 @@ def _synthesize_irodori(text: str, spec: SynthesisSpec, settings: EngineSettings
         "irodori": {
             "num_steps": settings.irodori_num_steps,
             "seed": settings.irodori_seed,
-            "t_schedule_mode": "sway",
-            "sway_coeff": -1.0,
+            "t_schedule_mode": "linear",
+            "cfg_scale_speaker": settings.irodori_cfg_scale_speaker,
             "chunking_enabled": True,
-            "first_sentence_chunk_min_chars": 1,
+            "chunk_min_chars": 80,
         },
     }
     request = urllib.request.Request(
@@ -219,6 +219,8 @@ def synthesis_fingerprint(spec: SynthesisSpec, settings: EngineSettings) -> Dict
                 "voice": settings.irodori_voice,
                 "steps": settings.irodori_num_steps,
                 "seed": settings.irodori_seed,
+                "cfg_scale_speaker": settings.irodori_cfg_scale_speaker,
+                "sampler": "linear",
             }
         )
     elif spec.engine == ENGINE_KOKORO:

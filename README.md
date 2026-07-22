@@ -57,6 +57,16 @@ into this repository or otherwise redistributed. Download the official JVS001
 and JVS002 samples locally and place them in the Irodori server's `voices`
 folder as `jvs001_male.wav` and `jvs002_female.wav`.
 
+Use one clean, continuous utterance of roughly three to eight seconds for each
+reference file. Long samples containing multiple separate utterances or pauses
+can leak tonal codec artifacts into very short generated words. This setup uses
+the longest uninterrupted passage from each official sample.
+
+Irodori runs with 40 quality steps, linear sampling, and speaker guidance `3.0`.
+Short sentences remain a single synthesis request even when they contain `、`;
+only text longer than 80 non-space characters is eligible for punctuation-aware
+chunking.
+
 ## Profiles
 
 A profile contains:
